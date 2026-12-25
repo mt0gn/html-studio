@@ -25,14 +25,20 @@ footer{font-size:12px;color:#516273;min-height:44px;justify-content:space-betwee
 #bar button:hover{border-color:#116d60}
 #bar label{display:flex;align-items:center;gap:4px;color:#526173}
 #bar svg{display:block;stroke:currentColor;stroke-width:1.7}
+#linkBar:not([hidden]),#choices:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#linkBar{padding:8px 14px;background:#eff8f5;font-size:13px;overflow-wrap:anywhere}
+#linkBar button{padding:5px 8px;font-size:12px}
+button:disabled{opacity:.48;cursor:default}
+#connect{color:#116d60;border-color:#81bcb1;font-weight:600}
 @media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
 </style>
 <header><h1><b>&lt;/&gt;</b> HTML Studio</h1>
-<button id="openFile">열기</button><button id="save">HTML 저장</button>
+<button id="connect" title="기존 HTML 파일과 양방향 자동 저장">파일 연결</button><button id="createFile" title="현재 내용으로 새 파일 만들고 연결">새 파일 연결</button><button id="openFile">사본 열기</button><button id="save">HTML 저장</button>
 <div class="tools"><select id="format" aria-label="파일 형식"><option>PNG</option><option>JPG</option><option>PDF</option></select>
 <select id="scale" aria-label="해상도"><option value="1">1배</option><option value="2" selected>2배</option><option value="3">3배</option><option value="4">4배</option></select>
 <button class="primary" id="output">↓ 내보내기</button></div></header>
 <main><section><nav><strong>HTML · CSS</strong><button id="blank">새 문서</button><button id="photo">＋ 이미지</button><button id="copy">복사</button></nav>
+<div id="linkBar" hidden><span id="linkStatus" role="status"></span><button id="retry" hidden>재시도</button><div hidden id="choices"><button id="useDisk">파일 내용 불러오기</button><button id="useEditor">편집 내용으로 덮어쓰기</button></div></div>
 <textarea id="code" aria-label="HTML 코드" placeholder="HTML을 입력하거나 미리보기에서 바로 작성하세요." spellcheck="false" autocapitalize="off"></textarea>
 <footer><span id="state" role="status"></span><span id="count"></span></footer></section>
 <section><nav><strong>미리보기</strong><span id="live">● 실시간</span><label>너비 <input id="width" type="number" value="640" min="240" max="1920"> px</label>
@@ -65,6 +71,156 @@ function fingerprint(s){let n=0;for(let i=0;i<s.length;i++)n=(Math.imul(n,31)+s.
 const oldDefaults=["1009-1907863396","1975--1790390722"]
 let w,h,timer,ready,revision=0
 const say=s=>$('state').textContent=s
+let link=null,composing=false,dragging=false
+const statusLine=$('linkStatus')
+function status(message,warning=false){
+ statusLine.textContent=link?link.handle.name+' · '+message:message
+ statusLine.style.color=warning?'#a43c13':'#116d60'
+}
+function lockFileControls(on){
+ for(const id of ['openFile','blank','createFile'])$(id).disabled=on
+ $('save').textContent=on?'사본 다운로드':'HTML 저장'
+ $('connect').textContent=on?'연결 해제':'파일 연결'
+ $('linkBar').hidden=!on
+}
+function trackEdit(){
+ if(!link)return
+ link.edited=Date.now()
+ if(!link.conflict&&!link.error)status('저장 대기 중')
+}
+function needsSave(l){return l.base!==code.value}
+function normalize(s){return s.replace(/\r\n?/g,'\n')}
+async function readLocal(handle){
+ const file=await handle.getFile()
+ const bytes=new Uint8Array(await file.arrayBuffer())
+ const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+ return {text:normalize(raw),bom:bytes[0]===239&&bytes[1]===187&&bytes[2]===191,crlf:raw.includes('\r\n')}
+}
+function fileContent(l,text){
+ return (l.bom?'\uFEFF':'')+(l.crlf?text.replace(/\n/g,'\r\n'):text)
+}
+function applyDisk(l,disk){
+ Object.assign(l,{base:disk.text,bom:disk.bom,crlf:disk.crlf})
+ const pos=code.selectionStart,top=code.scrollTop
+ code.value=disk.text
+ code.setSelectionRange(pos,pos);code.scrollTop=top
+ $('count').textContent=code.value.length.toLocaleString()+'자'
+ render()
+ status('파일 변경 반영됨')
+}
+function conflict(l,disk){
+ l.conflict=disk
+ $('choices').hidden=false
+ status('양쪽에서 수정됨 · 자동 저장 일시 중지',true)
+}
+function pause(l,err){
+ l.error=true
+ $('retry').hidden=false
+ status(err.name==='NotFoundError'?'파일을 찾을 수 없음 · 저장 중지':err.name==='TypeError'?'UTF-8 파일인지 확인하세요 · 저장 중지':'읽기 또는 쓰기 실패 · 권한 확인 후 재시도',true)
+}
+async function checkFile(){
+ const l=link
+ if(!l||l.busy||l.conflict||l.error||composing||dragging)return
+ l.busy=true
+ try{
+   const disk=await readLocal(l.handle)
+   if(l!==link||composing||dragging)return
+   if(disk.text!==l.base){
+     if(needsSave(l)&&disk.text!==code.value)return conflict(l,disk)
+     if(disk.text!==code.value)applyDisk(l,disk)
+     else{l.base=disk.text;status('동기화됨')}
+   }
+   l.bom=disk.bom;l.crlf=disk.crlf
+   if(!needsSave(l)){if(l.edited){l.edited=0;status('동기화됨')}return}
+   if(Date.now()-l.edited<550)return
+   const snapshot=code.value
+   status('저장 중…')
+   const stream=await l.handle.createWritable({mode:'exclusive'})
+   try{
+     await stream.write(fileContent(l,snapshot))
+     // Recheck the original immediately before committing the temporary file.
+     const latest=await readLocal(l.handle)
+     if(latest.text!==l.base||latest.bom!==l.bom||latest.crlf!==l.crlf){
+       await stream.abort()
+       return conflict(l,latest)
+     }
+     await stream.close()
+   }catch(err){await stream.abort().catch(()=>{});throw err}
+   l.base=snapshot
+   if(!needsSave(l))l.edited=0
+   status(needsSave(l)?'저장 대기 중':'파일 저장됨 · '+new Date().toLocaleTimeString('ko-KR'))
+ }catch(err){if(link===l)pause(l,err)}
+ finally{l.busy=false}
+}
+function resetWarnings(){
+ $('choices').hidden=true;$('retry').hidden=true
+ link.error=false;link.conflict=null
+}
+async function connectFile(create){
+ if(link){
+   if(link.busy)return say('파일 확인 중입니다. 잠시 후 다시 시도하세요.')
+   if((needsSave(link)||link.conflict)&&!confirm('아직 파일에 저장되지 않은 변경이 있습니다. 편집기 내용만 유지하고 연결을 해제할까요?'))return
+   link=null;lockFileControls(false);persist();return
+ }
+ if(!window.showOpenFilePicker||!window.showSaveFilePicker){
+   alert('파일 연결은 PC용 Chrome 또는 Edge에서 사이트 주소를 직접 열어 사용하세요.');return
+ }
+ const opts={types:[{description:'HTML 문서',accept:{'text/html':['.html','.htm']}}],excludeAcceptAllOption:true}
+ const source=code.value
+ if(!create&&source&&!confirm('연결할 파일의 내용으로 편집 화면이 바뀝니다. 현재 작업은 HTML 저장으로 별도 보관할 수 있습니다. 계속할까요?'))return
+ $('connect').disabled=$('createFile').disabled=true
+ try{
+   const handle=create?await window.showSaveFilePicker({...opts,suggestedName:'work.html'}):(await window.showOpenFilePicker(opts))[0]
+   if(!/\.html?$/i.test(handle.name))throw Error('HTML 파일을 선택하세요.')
+   if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('파일 수정 권한이 필요합니다.')
+   const disk=await readLocal(handle)
+   if(source!==code.value)throw Error('편집 내용이 바뀌었습니다. 다시 연결하세요.')
+   if(create&&disk.text&&disk.text!==source)throw Error('내용이 있는 파일입니다. 새 이름을 선택하거나 파일 연결을 사용하세요.')
+   link={handle,base:disk.text,bom:disk.bom,crlf:disk.crlf,edited:0}
+   resetWarnings();lockFileControls(true)
+   if(!create)applyDisk(link,disk)
+   say('연결한 로컬 파일에 자동 저장')
+   status('연결됨 · 변경 감지 중')
+   await checkFile()
+ }catch(err){
+   if(err.name!=='AbortError')alert(err.name==='TypeError'?'UTF-8 HTML 파일을 선택하세요.':err.message)
+ }finally{$('connect').disabled=false;$('createFile').disabled=!!link}
+}
+$('connect').onclick=()=>connectFile(false)
+$('createFile').onclick=()=>connectFile(true)
+$('retry').onclick=async()=>{
+ const l=link
+ if(!l)return
+ try{
+   if(await l.handle.requestPermission({mode:'readwrite'})!=='granted')throw Error()
+   if(l!==link)return
+   l.error=false;$('retry').hidden=true;status('변경 확인 중');checkFile()
+ }catch(err){if(l===link)pause(l,err)}
+}
+$('useDisk').onclick=async()=>{
+ const l=link
+ if(!l?.conflict||l.busy||!confirm('사이트의 미저장 편집을 버리고 최신 파일을 불러올까요?'))return
+ l.busy=true
+ try{const disk=await readLocal(l.handle);resetWarnings();applyDisk(l,disk)}
+ catch(err){pause(l,err)}finally{l.busy=false}
+}
+$('useEditor').onclick=()=>{
+ if(!link?.conflict||!confirm('연결된 파일을 지금 편집한 내용으로 덮어쓸까요?'))return
+ link.base=link.conflict.text;link.edited=0
+ resetWarnings();status('변경 확인 중');checkFile()
+}
+function watchComposition(el){
+ el.addEventListener('compositionstart',()=>composing=true)
+ el.addEventListener('compositionend',()=>composing=false)
+}
+watchComposition(code)
+setInterval(checkFile,850)
+window.addEventListener('focus',checkFile)
+document.addEventListener('visibilitychange',checkFile)
+window.addEventListener('beforeunload',e=>{
+ if(link&&(needsSave(link)||link.conflict)){e.preventDefault();e.returnValue=true}
+})
+
 function fit(){
  const z=$('zoom').value==='fit'?Math.min(1,($('stage').clientWidth-28)/w):+$('zoom').value
  frame.style.transform='scale('+z+')'
@@ -73,7 +229,7 @@ function fit(){
 }
 function render(){
  clearTimeout(timer)
- $('restore').hidden=true;const rev=++revision; pending=false; selection=null; target=null
+ dragging=false;if(document.activeElement!==code)composing=false;$('restore').hidden=true;const rev=++revision; pending=false; selection=null; target=null
  w=Math.min(1920,Math.max(240,Math.round(+$('width').value)))
  $('width').value=w
  const doc=new DOMParser().parseFromString(code.value,'text/html')
@@ -102,6 +258,7 @@ function render(){
 let selection=null,target=null,pending=false
 function bindPreview(d,doc,omitted,rev){
  const body=d.body
+ watchComposition(body)
  const active=()=>revision===rev&&!pending&&frame.contentDocument===d
  function measure(){
    frame.style.minHeight='0';frame.height=1
@@ -237,7 +394,7 @@ function bindPreview(d,doc,omitted,rev){
    const rect=current.getBoundingClientRect()
    const css=d.defaultView.getComputedStyle(current)
    const [x,y]=css.translate.split(' ').map((v,i)=>v.endsWith('%')?parseFloat(v)*[rect.width,rect.height][i]/100:parseFloat(v)||0)
-   drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,x,y:y||0,rect,side}
+   dragging=true;drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,x,y:y||0,rect,side}
    e.target.setPointerCapture(e.pointerId)
  },true)
  d.addEventListener('pointermove',e=>{
@@ -266,7 +423,7 @@ function bindPreview(d,doc,omitted,rev){
  },true)
  function finish(e){
    if(!drag||drag.id!==e.pointerId)return
-   drag=null
+   dragging=false;drag=null
    if(moved){sync();draw()}
  }
  d.addEventListener('pointerup',finish,true)
@@ -305,6 +462,7 @@ function change(){
 }
 function persist(){
  $('count').textContent=code.value.length.toLocaleString()+'자'
+ if(link){trackEdit();return}
  try{localStorage.setItem('studio-draft',code.value);say('이 브라우저에 자동 저장됨')}catch{say('자동 저장 불가 · HTML로 저장하세요')}
 }
 try{
@@ -315,7 +473,7 @@ code.oninput=change;change();render()
 new ResizeObserver(fit).observe($('stage'))
 $('zoom').onchange=$('scale').onchange=fit
 $('width').onchange=render
-function replace(v){if(!code.value||confirm('현재 코드를 교체할까요?')){code.value=v;change()}}
+function replace(v){if(link)return;if(!code.value||confirm('현재 코드를 교체할까요?')){code.value=v;change()}}
 $('blank').onclick=()=>replace('')
 $('openFile').onclick=()=>$('file').click()
 $('file').onchange=async e=>{replace(await e.target.files[0].text());e.target.value=''}
