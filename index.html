@@ -91,6 +91,15 @@ function trackEdit(){
 function needsSave(l){return l.base!==code.value}
 function normalize(s){return s.replace(/\r\n?/g,'\n')}
 async function readLocal(handle){
+ for(let attempt=0;;attempt++){
+   try{return await readSnapshot(handle)}
+   catch(err){
+     if(attempt>=3||!['NotReadableError','NotFoundError'].includes(err.name))throw err
+     await new Promise(resolve=>setTimeout(resolve,120*(attempt+1)))
+   }
+ }
+}
+async function readSnapshot(handle){
  const file=await handle.getFile()
  const bytes=new Uint8Array(await file.arrayBuffer())
  const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
