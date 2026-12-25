@@ -38,7 +38,7 @@ button:disabled{opacity:.48;cursor:default}
 <select id="scale" aria-label="해상도"><option value="1">1배</option><option value="2" selected>2배</option><option value="3">3배</option><option value="4">4배</option></select>
 <button class="primary" id="output">↓ 내보내기</button></div></header>
 <main><section><nav><strong>HTML · CSS</strong><button id="blank">새 문서</button><button id="photo">＋ 이미지</button><button id="copy">복사</button></nav>
-<div id="linkBar" hidden><span id="linkStatus" role="status"></span><button id="retry" hidden>재시도</button><div hidden id="choices"><button id="useDisk">파일 내용 불러오기</button><button id="useEditor">편집 내용으로 덮어쓰기</button></div></div>
+<div id="linkBar" hidden><span id="linkStatus" role="status"></span><button id="resume" hidden>다시 연결</button><button id="forget" hidden>기록 삭제</button><button id="retry" hidden>재시도</button><div hidden id="choices"><button id="useDisk">파일 내용 불러오기</button><button id="useEditor">편집 내용으로 덮어쓰기</button></div></div>
 <textarea id="code" aria-label="HTML 코드" placeholder="HTML을 입력하거나 미리보기에서 바로 작성하세요." spellcheck="false" autocapitalize="off"></textarea>
 <footer><span id="state" role="status"></span><span id="count"></span></footer></section>
 <section><nav><strong>미리보기</strong><span id="live">● 실시간</span><label>너비 <input id="width" type="number" value="640" min="240" max="1920"> px</label>
@@ -165,11 +165,81 @@ function resetWarnings(){
  $('choices').hidden=true;$('retry').hidden=true
  link.error=false;link.conflict=null
 }
+const fileKey=location.pathname.replace(/index\.html$/,'')
+let lastFile=null,unlinkedEdits=false
+async function fileMemory(action,handle){
+ const db=await new Promise((resolve,reject)=>{
+   const req=indexedDB.open('html-studio-file-links',1)
+   req.onupgradeneeded=()=>req.result.createObjectStore('files')
+   req.onerror=()=>reject(req.error)
+   req.onsuccess=()=>resolve(req.result)
+ })
+ try{
+   return await new Promise((resolve,reject)=>{
+     const tx=db.transaction('files',action==='get'?'readonly':'readwrite')
+     const store=tx.objectStore('files')
+     const req=action==='put'?store.put(handle,fileKey):store[action](fileKey)
+     tx.oncomplete=()=>resolve(req.result)
+     tx.onabort=()=>reject(tx.error)
+   })
+ }finally{db.close()}
+}
+function showLast(message){
+ $('linkBar').hidden=false
+ $('resume').hidden=$('forget').hidden=false
+ status(lastFile.name+' · '+message,true)
+}
+function hideLast(){
+ $('resume').hidden=$('forget').hidden=true
+ if(!link)$('linkBar').hidden=true
+ lastFile=null
+}
+function busyControls(busy){
+ $('connect').disabled=$('resume').disabled=$('forget').disabled=busy
+ $('createFile').disabled=$('blank').disabled=$('openFile').disabled=busy||!!link
+}
+async function forgetLast(){
+ busyControls(true)
+ try{
+   await fileMemory('delete')
+   hideLast()
+ }catch{say('연결 기록 삭제 실패 · 브라우저의 사이트 데이터를 확인하세요.')}
+ finally{busyControls(false)}
+}
+function attachFile(handle,disk,create,restored){
+ hideLast()
+ link={handle,base:disk.text,bom:disk.bom,crlf:disk.crlf,edited:0}
+ resetWarnings();lockFileControls(true)
+ if(!create)applyDisk(link,disk)
+ say('연결한 로컬 파일에 자동 저장')
+ status(restored?'자동 연결됨 · 변경 감지 중':'연결됨 · 변경 감지 중')
+}
+async function restoreLast(manual=false){
+ busyControls(true)
+ const source=code.value
+ try{
+   if(!manual)lastFile=await fileMemory('get')
+   const handle=lastFile
+   if(!handle||link)return
+   if(manual&&unlinkedEdits&&!confirm('현재 편집 화면을 연결한 파일의 내용으로 교체할까요?'))return
+   const permission=await handle[manual?'requestPermission':'queryPermission']({mode:'readwrite'})
+   if(permission!=='granted')return showLast('다시 연결하려면 파일 수정 권한을 허용하세요.')
+   const disk=await readLocal(handle)
+   if(source!==code.value||(!manual&&unlinkedEdits))return showLast('편집 중이라 자동 연결을 보류했습니다.')
+   attachFile(handle,disk,false,true)
+ }catch(err){
+   if(lastFile)showLast(err.name==='NotFoundError'?'파일을 찾을 수 없습니다. 파일 연결로 다시 선택하세요.':'연결을 확인하려면 다시 연결을 누르세요.')
+   else say('이 브라우저에서 파일 연결 기록을 읽을 수 없습니다.')
+ }finally{busyControls(false)}
+}
+$('resume').onclick=()=>restoreLast(true)
+$('forget').onclick=forgetLast
+
 async function connectFile(create){
  if(link){
    if(link.busy)return say('파일 확인 중입니다. 잠시 후 다시 시도하세요.')
    if((needsSave(link)||link.conflict)&&!confirm('아직 파일에 저장되지 않은 변경이 있습니다. 편집기 내용만 유지하고 연결을 해제할까요?'))return
-   link=null;lockFileControls(false);persist();return
+   link=null;lockFileControls(false);persist();await forgetLast();return
  }
  if(!window.showOpenFilePicker||!window.showSaveFilePicker){
    alert('파일 연결은 PC용 Chrome 또는 Edge에서 사이트 주소를 직접 열어 사용하세요.');return
@@ -177,7 +247,7 @@ async function connectFile(create){
  const opts={types:[{description:'HTML 문서',accept:{'text/html':['.html','.htm']}}],excludeAcceptAllOption:true}
  const source=code.value
  if(!create&&source&&!confirm('연결할 파일의 내용으로 편집 화면이 바뀝니다. 현재 작업은 HTML 저장으로 별도 보관할 수 있습니다. 계속할까요?'))return
- $('connect').disabled=$('createFile').disabled=true
+ busyControls(true)
  try{
    const handle=create?await window.showSaveFilePicker({...opts,suggestedName:'work.html'}):(await window.showOpenFilePicker(opts))[0]
    if(!/\.html?$/i.test(handle.name))throw Error('HTML 파일을 선택하세요.')
@@ -185,15 +255,13 @@ async function connectFile(create){
    const disk=await readLocal(handle)
    if(source!==code.value)throw Error('편집 내용이 바뀌었습니다. 다시 연결하세요.')
    if(create&&disk.text&&disk.text!==source)throw Error('내용이 있는 파일입니다. 새 이름을 선택하거나 파일 연결을 사용하세요.')
-   link={handle,base:disk.text,bom:disk.bom,crlf:disk.crlf,edited:0}
-   resetWarnings();lockFileControls(true)
-   if(!create)applyDisk(link,disk)
-   say('연결한 로컬 파일에 자동 저장')
-   status('연결됨 · 변경 감지 중')
+   attachFile(handle,disk,create,false)
+   try{await fileMemory('put',handle)}
+   catch{say('연결됨 · 이 브라우저에서는 다음 방문을 위해 파일을 기억할 수 없습니다.')}
    await checkFile()
  }catch(err){
    if(err.name!=='AbortError')alert(err.name==='TypeError'?'UTF-8 HTML 파일을 선택하세요.':err.message)
- }finally{$('connect').disabled=false;$('createFile').disabled=!!link}
+ }finally{busyControls(false)}
 }
 $('connect').onclick=()=>connectFile(false)
 $('createFile').onclick=()=>connectFile(true)
@@ -472,6 +540,7 @@ function change(){
 function persist(){
  $('count').textContent=code.value.length.toLocaleString()+'자'
  if(link){trackEdit();return}
+ unlinkedEdits=true
  try{localStorage.setItem('studio-draft',code.value);say('이 브라우저에 자동 저장됨')}catch{say('자동 저장 불가 · HTML로 저장하세요')}
 }
 try{
@@ -479,6 +548,8 @@ try{
  code.value=oldDefaults.includes(fingerprint(draft))?'':draft
 }catch{}
 code.oninput=change;change();render()
+unlinkedEdits=false
+if(window.showOpenFilePicker)restoreLast()
 new ResizeObserver(fit).observe($('stage'))
 $('zoom').onchange=$('scale').onchange=fit
 $('width').onchange=render
