@@ -30,6 +30,14 @@ footer{font-size:12px;color:#516273;min-height:44px;justify-content:space-betwee
 #linkBar button{padding:5px 8px;font-size:12px}
 button:disabled{opacity:.48;cursor:default}
 #connect{color:#116d60;border-color:#81bcb1;font-weight:600}
+#recentBar:not([hidden]){display:flex;align-items:center;gap:8px;padding:7px 12px;background:#f6f8f9;border:0;border-top:1px solid #e6ebed;margin:0;min-width:0;font-size:12px;color:#506173}
+#recentList{display:flex;gap:6px;overflow-x:auto;min-width:0;flex:1;scrollbar-width:thin}
+.chip{display:flex;align-items:center;flex:none;background:white;border:1px solid #dbe3e6;border-radius:7px;overflow:hidden}
+.chip button,#addRecent{padding:6px 8px;white-space:nowrap}
+.chip button{max-width:175px;overflow:hidden;text-overflow:ellipsis;border:0;border-radius:0}
+.chip button[aria-current]{background:#d9eee7;color:#105f52;opacity:1;font-weight:600;cursor:default}
+.chip button+button{padding-inline:6px;color:#697987}
+#recentBar>span{white-space:nowrap}
 @media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
 </style>
 <header><h1><b>&lt;/&gt;</b> HTML Studio</h1>
@@ -38,6 +46,7 @@ button:disabled{opacity:.48;cursor:default}
 <select id="scale" aria-label="해상도"><option value="1">1배</option><option value="2" selected>2배</option><option value="3">3배</option><option value="4">4배</option></select>
 <button class="primary" id="output">↓ 내보내기</button></div></header>
 <main><section><nav><strong>HTML · CSS</strong><button id="blank">새 문서</button><button id="photo">＋ 이미지</button><button id="copy">복사</button></nav>
+<fieldset id="recentBar" aria-label="최근 파일" hidden><span>최근 파일</span><div id="recentList"></div><button id="addRecent" hidden>＋ 다른 파일</button></fieldset>
 <div id="linkBar" hidden><span id="linkStatus" role="status"></span><button id="resume" hidden>다시 연결</button><button id="forget" hidden>기록 삭제</button><button id="retry" hidden>재시도</button><div hidden id="choices"><button id="useDisk">파일 내용 불러오기</button><button id="useEditor">편집 내용으로 덮어쓰기</button></div></div>
 <textarea id="code" aria-label="HTML 코드" placeholder="HTML을 입력하거나 미리보기에서 바로 작성하세요." spellcheck="false" autocapitalize="off"></textarea>
 <footer><span id="state" role="status"></span><span id="count"></span></footer></section>
@@ -184,6 +193,94 @@ async function fileMemory(action,handle){
    })
  }finally{db.close()}
 }
+let recent=[]
+async function loadRecent(){
+ const stored=await fileMemory('get')
+ // Older versions stored only the last handle.
+ recent=stored?.kind==='file'?[{handle:stored,time:0}]:(stored?.recent||[])
+ lastFile=stored?.active===false?null:recent[0]?.handle
+ drawRecent()
+}
+async function saveRecent(){
+ drawRecent()
+ if(recent.length)await fileMemory('put',{recent,active:!!(link||lastFile)})
+ else await fileMemory('delete')
+}
+async function remember(handle){
+ const matches=await Promise.all(recent.map(async item=>{
+   if(item.handle===handle)return true
+   try{return await item.handle.isSameEntry(handle)}catch{return false}
+ }))
+ recent=[{handle,time:Date.now()},...recent.filter((_,i)=>!matches[i])].slice(0,10)
+ await saveRecent()
+}
+function drawRecent(){
+ const list=$('recentList')
+ list.replaceChildren()
+ $('recentBar').hidden=!recent.length
+ $('addRecent').hidden=!link
+ for(const item of recent){
+   const active=link?.handle===item.handle
+   const chip=document.createElement('div')
+   chip.className='chip'
+   const name=item.handle.name
+   const button=document.createElement('button')
+   button.type='button'
+   button.textContent=name
+   button.title=name+(item.time?' · '+new Date(item.time).toLocaleString('ko-KR'):'')
+   if(active){button.setAttribute('aria-current','true');button.disabled=true}
+   else button.onclick=()=>switchFile(item.handle)
+   chip.append(button)
+   if(!active){
+     const remove=document.createElement('button')
+     remove.textContent='×'
+     remove.title=name+' 목록에서 제거'
+     remove.setAttribute('aria-label',remove.title)
+     remove.onclick=async()=>{
+       busyControls(true)
+       try{
+         if(lastFile===item.handle)hideLast()
+         recent=recent.filter(entry=>entry!==item)
+         await saveRecent()
+       }catch{say('최근 파일 목록을 저장할 수 없습니다.')}
+       finally{busyControls(false)}
+     }
+     chip.append(remove)
+   }
+   list.append(chip)
+ }
+}
+async function switchFile(handle){
+ const old=link,source=code.value
+ if(old?.conflict||old?.error)return say('파일 전환 전에 저장 문제를 먼저 해결하세요.')
+ if(!old&&source&&unlinkedEdits&&!confirm('현재 편집을 중단하고 선택한 파일을 열까요?'))return
+ busyControls(true)
+ try{
+   if(!handle)[handle]=await window.showOpenFilePicker(pickerOptions)
+   if(!/\.html?$/i.test(handle.name))throw Error('HTML 파일을 선택하세요.')
+   if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('전환하려면 파일 수정 권한이 필요합니다.')
+   if(old){
+     while(old.busy)await new Promise(resolve=>setTimeout(resolve,40))
+     if(needsSave(old)){
+       old.edited=0
+       await checkFile()
+     }
+     if(old.error||old.conflict||needsSave(old))return say('현재 파일의 저장 문제를 먼저 해결하세요.')
+   }
+   const disk=await readLocal(handle)
+   if(old!==link||source!==code.value||composing||dragging||old?.busy||old?.conflict||old?.error){
+     say('편집 중이라 전환을 보류했습니다. 다시 선택하세요.');return
+   }
+   attachFile(handle,disk,false,false)
+   code.scrollTop=0;code.setSelectionRange(0,0);$('stage').scrollTop=0
+   try{await remember(handle)}catch{say('전환됨 · 최근 파일 기록 저장 실패')}
+ }catch(err){
+   if(err.name!=='AbortError')say(err.name==='NotFoundError'?'파일을 찾을 수 없습니다. 다시 선택하세요.':err.name==='TypeError'?'UTF-8 HTML 파일을 선택하세요.':err.message)
+ }finally{busyControls(false)}
+}
+$('addRecent').onclick=()=>switchFile()
+const pickerOptions={types:[{description:'HTML 문서',accept:{'text/html':['.html','.htm']}}],excludeAcceptAllOption:true}
+
 function showLast(message){
  $('linkBar').hidden=false
  $('resume').hidden=$('forget').hidden=false
@@ -195,18 +292,21 @@ function hideLast(){
  lastFile=null
 }
 function busyControls(busy){
+ $('recentBar').disabled=busy
  $('connect').disabled=$('resume').disabled=$('forget').disabled=busy
  $('createFile').disabled=$('blank').disabled=$('openFile').disabled=busy||!!link
 }
-async function forgetLast(){
+async function forgetLast(remove=false){
  busyControls(true)
  try{
-   await fileMemory('delete')
+   if(remove)recent=recent.filter(item=>item.handle!==lastFile)
    hideLast()
+   await saveRecent()
  }catch{say('연결 기록 삭제 실패 · 브라우저의 사이트 데이터를 확인하세요.')}
  finally{busyControls(false)}
 }
 function attachFile(handle,disk,create,restored){
+ unlinkedEdits=false
  hideLast()
  link={handle,base:disk.text,bom:disk.bom,crlf:disk.crlf,edited:0}
  resetWarnings();lockFileControls(true)
@@ -218,7 +318,7 @@ async function restoreLast(manual=false){
  busyControls(true)
  const source=code.value
  try{
-   if(!manual)lastFile=await fileMemory('get')
+   if(!manual)await loadRecent()
    const handle=lastFile
    if(!handle||link)return
    if(manual&&unlinkedEdits&&!confirm('현재 편집 화면을 연결한 파일의 내용으로 교체할까요?'))return
@@ -226,14 +326,14 @@ async function restoreLast(manual=false){
    if(permission!=='granted')return showLast('다시 연결하려면 파일 수정 권한을 허용하세요.')
    const disk=await readLocal(handle)
    if(source!==code.value||(!manual&&unlinkedEdits))return showLast('편집 중이라 자동 연결을 보류했습니다.')
-   attachFile(handle,disk,false,true)
+   attachFile(handle,disk,false,true);drawRecent()
  }catch(err){
    if(lastFile)showLast(err.name==='NotFoundError'?'파일을 찾을 수 없습니다. 파일 연결로 다시 선택하세요.':'연결을 확인하려면 다시 연결을 누르세요.')
    else say('이 브라우저에서 파일 연결 기록을 읽을 수 없습니다.')
  }finally{busyControls(false)}
 }
 $('resume').onclick=()=>restoreLast(true)
-$('forget').onclick=forgetLast
+$('forget').onclick=()=>forgetLast(true)
 
 async function connectFile(create){
  if(link){
@@ -244,7 +344,7 @@ async function connectFile(create){
  if(!window.showOpenFilePicker||!window.showSaveFilePicker){
    alert('파일 연결은 PC용 Chrome 또는 Edge에서 사이트 주소를 직접 열어 사용하세요.');return
  }
- const opts={types:[{description:'HTML 문서',accept:{'text/html':['.html','.htm']}}],excludeAcceptAllOption:true}
+ const opts=pickerOptions
  const source=code.value
  if(!create&&source&&!confirm('연결할 파일의 내용으로 편집 화면이 바뀝니다. 현재 작업은 HTML 저장으로 별도 보관할 수 있습니다. 계속할까요?'))return
  busyControls(true)
@@ -256,7 +356,7 @@ async function connectFile(create){
    if(source!==code.value)throw Error('편집 내용이 바뀌었습니다. 다시 연결하세요.')
    if(create&&disk.text&&disk.text!==source)throw Error('내용이 있는 파일입니다. 새 이름을 선택하거나 파일 연결을 사용하세요.')
    attachFile(handle,disk,create,false)
-   try{await fileMemory('put',handle)}
+   try{await remember(handle)}
    catch{say('연결됨 · 이 브라우저에서는 다음 방문을 위해 파일을 기억할 수 없습니다.')}
    await checkFile()
  }catch(err){
