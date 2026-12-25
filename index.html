@@ -15,6 +15,16 @@ footer{font-size:12px;color:#516273;min-height:44px;justify-content:space-betwee
 #stage{flex:1;overflow:auto;background:radial-gradient(#ced6dc 1px,transparent 1px) 0 0/16px 16px,#e9eef1;padding:24px 0}
 #box{margin:auto}iframe{border:0;display:block;background:white;transform-origin:0 0;box-shadow:0 6px 28px #18283720}
 #live{color:#116d60;font-size:12px}input{width:80px;padding:6px}
+
+#bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid #edf0f3}
+#bar>*{font-size:13px}
+#bar select,#bar button,#bar input{height:32px;padding:4px 7px}
+#bar input[type=color]{width:36px;padding:3px}
+#bar input[type=number]{width:61px}
+#bar button{min-width:32px}
+#bar button:hover{border-color:#116d60}
+#bar label{display:flex;align-items:center;gap:4px;color:#526173}
+#bar svg{display:block;stroke:currentColor;stroke-width:1.7}
 @media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
 </style>
 <header><h1><b>&lt;/&gt;</b> HTML Studio</h1>
@@ -27,8 +37,27 @@ footer{font-size:12px;color:#516273;min-height:44px;justify-content:space-betwee
 <footer><span id="state" role="status"></span><span id="count"></span></footer></section>
 <section><nav><strong>미리보기</strong><span id="live">● 실시간</span><label>너비 <input id="width" type="number" value="640" min="240" max="1920"> px</label>
 <select id="zoom" aria-label="보기 배율"><option value="fit">화면 맞춤</option><option value="1">100%</option><option value=".5">50%</option></select></nav>
+<div id="bar" role="toolbar" aria-label="글자 서식">
+<select id="family" aria-label="글꼴" title="글꼴">
+<option value="" disabled selected>글꼴</option>
+<option value="system-ui">시스템 기본</option>
+<option value="'Malgun Gothic',sans-serif">맑은 고딕</option>
+<option value="Batang,serif">바탕</option>
+<option value="Gungsuh,serif">궁서</option>
+<option value="Gulim,sans-serif">굴림</option>
+<option value="Georgia,serif">Georgia</option>
+<option value="Arial,sans-serif">Arial</option>
+<option value="monospace">고정폭</option>
+</select>
+<label><input id="fontSize" type="number" min="1" max="512" placeholder="크기" aria-label="글자 크기">px</label>
+<input id="ink" type="color" aria-label="글자 색상" title="글자 색상" value="#202a37">
+<button data-align="Left" title="왼쪽 정렬" aria-label="왼쪽 정렬"><svg width="16" height="16"><path d="M1 3h14M1 8h9M1 13h14"/></svg></button>
+<button data-align="Center" title="가운데 정렬" aria-label="가운데 정렬"><svg width="16" height="16"><path d="M1 3h14M3.5 8h9M1 13h14"/></svg></button>
+<button data-align="Right" title="오른쪽 정렬" aria-label="오른쪽 정렬"><svg width="16" height="16"><path d="M1 3h14M6 8h9M1 13h14"/></svg></button>
+<button id="restore" hidden>이미지 원복</button>
+</div>
 <div id="stage"><div id="box"><iframe sandbox="allow-same-origin" title="미리보기"></iframe></div></div>
-<footer><span>글자 클릭으로 편집 · 이미지 클릭으로 교체</span><span id="size"></span></footer></section></main>
+<footer><span>글자 드래그로 서식 변경 · 사진 이동 / 모서리로 크기 조절 / 클릭으로 교체</span><span id="size"></span></footer></section></main>
 <input hidden type="file" id="file" accept=".html,.htm,.txt"><input hidden type="file" id="image" accept="image/png,image/jpeg,image/webp">
 <script>
 const $=id=>document.getElementById(id), code=$('code'), frame=document.querySelector('iframe')
@@ -44,7 +73,7 @@ function fit(){
 }
 function render(){
  clearTimeout(timer)
- const rev=++revision; pending=false; selection=null; target=null
+ $('restore').hidden=true;const rev=++revision; pending=false; selection=null; target=null
  w=Math.min(1920,Math.max(240,Math.round(+$('width').value)))
  $('width').value=w
  const doc=new DOMParser().parseFromString(code.value,'text/html')
@@ -85,11 +114,11 @@ function bindPreview(d,doc,omitted,rev){
  body.contentEditable='true'
  body.spellcheck=false
  const editStyle=d.createElement('style')
- editStyle.textContent='body:focus{outline:none}img{cursor:pointer}img:hover{outline:2px solid #24ad95;outline-offset:-2px}a{cursor:text}'
+ editStyle.textContent='body:focus{outline:none}img{cursor:move;touch-action:none;-webkit-user-drag:none}a{cursor:text}'
  editStyle.dataset.studioEditor='true'
  d.head.append(editStyle)
  const full=/<(?:html|head|body)(?:\s|>)|<!doctype/i.test(code.value)
- function sync(){
+ function sync(reflow=true){
    if(!active())return
    let html=body.innerHTML
    for(const [mark,original] of omitted)html=html.replace(mark,()=>original)
@@ -99,17 +128,159 @@ function bindPreview(d,doc,omitted,rev){
      code.value=(doc.doctype?'<!doctype html>\n':'')+root.outerHTML
    }else code.value=doc.head.innerHTML+html
    persist()
-   measure()
+   if(reflow)measure()
  }
  d.addEventListener('selectionchange',()=>{
    const s=d.getSelection()
-   if(active()&&s.rangeCount&&body.contains(s.anchorNode))selection=s.getRangeAt(0).cloneRange()
+   if(active()&&s.rangeCount&&body.contains(s.anchorNode)&&document.activeElement===frame){
+     selection=s.getRangeAt(0).cloneRange()
+     if(!selection.collapsed){
+       const el=selection.startContainer
+       const css=d.defaultView.getComputedStyle(el.nodeType===3?el.parentElement:el)
+       $('fontSize').value=Math.round(parseFloat(css.fontSize))
+       const rgb=css.color.match(/\d+/g)
+       if(rgb?.length>=3)$('ink').value='#'+rgb.slice(0,3).map(v=>(+v).toString(16).padStart(2,'0')).join('')
+       $('family').value=[...$('family').options].find(o=>o.value&&o.value.replace(/[ "' ]/g,'')===css.fontFamily.replace(/[ "' ]/g,''))?.value||''
+     }
+   }
  })
+ function formatText(property,value){
+   if(!active()||!selection||!body.contains(selection.commonAncestorContainer)||
+      (selection.collapsed&&property!=='align'))return say('미리보기에서 글자를 먼저 드래그하세요.')
+   const range=selection.cloneRange(),s=d.getSelection()
+   if(property==='align'){
+     body.focus({preventScroll:true})
+     s.removeAllRanges();s.addRange(range)
+     d.execCommand('styleWithCSS',false,true)
+     d.execCommand('justify'+value)
+     if(s.rangeCount)selection=s.getRangeAt(0).cloneRange()
+   }else{
+     // Split only selected text runs, keeping links and block structure intact.
+     const walker=d.createTreeWalker(body,NodeFilter.SHOW_TEXT)
+     const runs=[]
+     for(let n=walker.nextNode();n;n=walker.nextNode()){
+       if(!range.intersectsNode(n)||n.parentElement.closest('style,script,textarea,select'))continue
+       const a=n===range.startContainer?range.startOffset:0
+       const b=n===range.endContainer?range.endOffset:n.length
+       if(b>a)runs.push({n,a,b})
+     }
+     if(!runs.length)return
+     for(const run of runs){
+       const {n,a,b}=run
+       if(b<n.length)n.splitText(b)
+       const text=a?n.splitText(a):n
+       let span=text.parentElement
+       if(span.tagName!=='SPAN'||span.childNodes.length!==1||span.attributes.length!==1||!span.hasAttribute('style')){
+         span=d.createElement('span')
+         text.before(span);span.append(text)
+       }
+       span.style[property]=value
+       run.text=text
+     }
+     const last=runs.at(-1).text
+     selection=d.createRange()
+     selection.setStart(runs[0].text,0);selection.setEnd(last,last.length)
+     s.removeAllRanges();s.addRange(selection.cloneRange())
+   }
+   sync();draw()
+ }
+ $('family').onchange=e=>formatText('fontFamily',e.target.value)
+ $('ink').oninput=e=>formatText('color',e.target.value)
+ $('fontSize').onchange=e=>{
+   const px=Math.max(1,Math.min(512,Math.round(+e.target.value)))
+   if(e.target.value){e.target.value=px;formatText('fontSize',px+'px')}
+ }
+ $('fontSize').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
+ for(const b of document.querySelectorAll('[data-align]')){
+   b.onmousedown=e=>e.preventDefault()
+   b.onclick=()=>formatText('align',b.dataset.align)
+ }
+
+ // Place editing handles outside the editable body and omit them from exports.
+ const outline=d.createElement('div')
+ outline.dataset.studioOverlay=''
+ outline.style.cssText='position:fixed;display:none;pointer-events:none;box-shadow:inset 0 0 0 2px #00a88a;z-index:2147483647;box-sizing:border-box'
+ for(const [side,cursor] of [['left','nesw'],['right','nwse']]){
+   const knob=d.createElement('div')
+   knob.dataset.side=side
+   knob.style.cssText='position:absolute;bottom:0;'+side+':0;width:16px;height:16px;box-sizing:border-box;border-radius:4px;border:2px solid white;background:#008a73;cursor:'+cursor+'-resize;pointer-events:auto;touch-action:none'
+   outline.append(knob)
+ }
+ d.documentElement.append(outline)
+ let current=null,drag=null,moved=false
+ const initial=new WeakMap()
+ function draw(){
+   if(!current?.isConnected){outline.style.display='none';$('restore').hidden=true;return}
+   const r=current.getBoundingClientRect()
+   Object.assign(outline.style,{display:'block',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})
+   $('restore').hidden=!initial.has(current)
+ }
+ $('restore').onclick=()=>{
+   if(!active()||!initial.has(current))return
+   const style=initial.get(current)
+   if(style===null)current.removeAttribute('style')
+   else current.setAttribute('style',style)
+   initial.delete(current);sync();draw()
+ }
+ d.addEventListener('pointerover',e=>{
+   if(active()&&!drag&&e.target.tagName==='IMG'){current=e.target;draw()}
+ })
+ d.addEventListener('pointerdown',e=>{
+   if(!active()||e.button!==0)return
+   moved=false
+   const side=outline.contains(e.target)&&e.target.dataset.side
+   if(e.target.tagName==='IMG')current=e.target
+   else if(!side){current=null;draw();return}
+   if(!current)return
+   e.preventDefault()
+   draw()
+   const rect=current.getBoundingClientRect()
+   const css=d.defaultView.getComputedStyle(current)
+   const [x,y]=css.translate.split(' ').map((v,i)=>v.endsWith('%')?parseFloat(v)*[rect.width,rect.height][i]/100:parseFloat(v)||0)
+   drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,x,y:y||0,rect,side}
+   e.target.setPointerCapture(e.pointerId)
+ },true)
+ d.addEventListener('pointermove',e=>{
+   if(!drag||drag.id!==e.pointerId||!active())return
+   const {sx,sy,x,y,rect,side}=drag
+   const dx=e.clientX-sx,dy=e.clientY-sy
+   if(!moved&&Math.hypot(dx,dy)<4)return
+   moved=true
+   if(!initial.has(current))initial.set(current,current.getAttribute('style'))
+   let tx=x,ty=y
+   if(side){
+     const sign=side==='left'?-1:1
+     const delta=Math.abs(dx)>=Math.abs(dy)?sign*dx:dy*rect.width/rect.height
+     const width=Math.max(24,Math.min(side==='left'?rect.right:w-rect.left,rect.width+delta))
+     Object.assign(current.style,{boxSizing:'border-box',maxWidth:'none',width:Math.round(width)+'px',height:Math.round(width*rect.height/rect.width)+'px'})
+     const after=current.getBoundingClientRect()
+     tx+=(side==='left'?rect.right-after.right:rect.left-after.left)
+     ty+=rect.top-after.top
+     drag.x=tx;drag.y=ty
+   }else{
+     tx+=Math.min(w-rect.left-16,Math.max(16-rect.right,dx))
+     ty+=Math.max(-rect.top,dy)
+   }
+   current.style.translate=Math.round(tx)+'px '+Math.round(ty)+'px'
+   draw();sync(false)
+ },true)
+ function finish(e){
+   if(!drag||drag.id!==e.pointerId)return
+   drag=null
+   if(moved){sync();draw()}
+ }
+ d.addEventListener('pointerup',finish,true)
+ d.addEventListener('pointercancel',finish,true)
+ d.addEventListener('lostpointercapture',finish,true)
+ body.addEventListener('input',()=>requestAnimationFrame(draw))
+ body.addEventListener('load',()=>requestAnimationFrame(draw),true)
+
  d.addEventListener('click',e=>{
    if(!active())return
    if(e.target.closest('a'))e.preventDefault()
    if(e.target.tagName==='IMG'){
      e.preventDefault()
+     if(moved)return
      target=e.target
      $('image').click()
    }else if(e.target===d.documentElement){
@@ -211,7 +382,7 @@ $('output').onclick=async()=>{
  const x=w*s,y=h*s
  if(x*y>64000000||y>32000)throw Error('너무 큽니다. 저장 배율을 낮춰 주세요.')
  const d=frame.contentDocument,root=d.documentElement.cloneNode(true)
- root.querySelectorAll('meta').forEach(n=>n.remove())
+ root.querySelectorAll('meta,[data-studio-overlay]').forEach(n=>n.remove())
  root.querySelector('style[data-studio-editor]')?.remove()
  root.querySelector('body').removeAttribute('contenteditable')
  for(const i of root.querySelectorAll('img')){
@@ -236,7 +407,7 @@ $('output').onclick=async()=>{
  const canvas=document.createElement('canvas');canvas.width=x;canvas.height=y
  const ctx=canvas.getContext('2d')
  ctx.fillStyle=getComputedStyle(d.body).backgroundColor
- if(getComputedStyle(d.body).backgroundColor==='rgba(0, 0, 0)')ctx.fillStyle='white'
+ if(getComputedStyle(d.body).backgroundColor==='rgba(0, 0, 0, 0)')ctx.fillStyle='white'
  ctx.fillRect(0,0,x,y);ctx.drawImage(img,0,0)
  const blob=await new Promise(ok=>canvas.toBlob(ok,ext==='png'?'image/png':'image/jpeg',.98))
  if(rev!==revision)throw Error('편집 후 다시 저장해 주세요')
