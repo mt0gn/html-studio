@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTML Studio · 소개 카드 편집기</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#202a37;font:14px system-ui,sans-serif}
+header,nav,footer,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding:16px 3%;background:white;border-bottom:1px solid #dde2e7}
+h1{font-size:19px;letter-spacing:-.6px;margin:0 auto 0 0}h1 b{background:#116d60;color:white;padding:6px;border-radius:9px;margin-right:6px}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d7dde2;border-radius:8px;padding:8px 11px;cursor:pointer}button:hover,select:hover{background:#edf5f4}button.primary{background:#116d60;color:white;border:1px solid #116d60;font-weight:bold}
+main{display:grid;grid-template-columns:42fr 58fr;gap:16px;padding:20px 3%;height:calc(100dvh - 75px);min-height:550px}
+section{background:white;border:1px solid #dbe1e5;border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+nav,footer{padding:12px 16px;min-height:58px}nav strong{margin-right:auto}nav button,nav select{font-size:13px;padding:6px 9px}
+textarea{flex:1;width:100%;border:none;resize:none;padding:20px;background:#17232f;color:#dbf0eb;outline-offset:-3px;font:14px/1.75 Consolas,monospace;tab-size:2}
+footer{font-size:12px;color:#516273;min-height:44px;justify-content:space-between}
+#stage{flex:1;overflow:auto;background:radial-gradient(#ced6dc 1px,transparent 1px) 0 0/16px 16px,#e9eef1;padding:24px 0}
+#box{margin:auto}iframe{border:0;display:block;background:white;transform-origin:0 0;box-shadow:0 6px 28px #18283720}
+#live{color:#116d60;font-size:12px}input{width:80px;padding:6px}
+@media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
+</style>
+<header><h1><b>&lt;/&gt;</b> HTML Studio</h1>
+<button id="openFile">열기</button><button id="save">HTML 저장</button>
+<div class="tools"><select id="format" aria-label="파일 형식"><option>PNG</option><option>JPG</option><option>PDF</option></select>
+<select id="scale" aria-label="해상도"><option value="1">1배</option><option value="2" selected>2배</option><option value="3">3배</option><option value="4">4배</option></select>
+<button class="primary" id="output">↓ 내보내기</button></div></header>
+<main><section><nav><strong>HTML · CSS</strong><button id="sample">기본 예제</button><button id="story">작품 소개</button><button id="photo">＋ 이미지</button><button id="copy">복사</button></nav>
+<textarea id="code" aria-label="HTML 코드" spellcheck="false" autocapitalize="off"></textarea>
+<footer><span id="state" role="status"></span><span id="count"></span></footer></section>
+<section><nav><strong>미리보기</strong><span id="live">● 실시간</span><label>너비 <input id="width" type="number" value="640" min="240" max="1920"> px</label>
+<select id="zoom" aria-label="보기 배율"><option value="fit">화면 맞춤</option><option value="1">100%</option><option value=".5">50%</option></select></nav>
+<div id="stage"><div id="box"><iframe sandbox="allow-same-origin" title="미리보기"></iframe></div></div>
+<footer><span>스크립트 실행 안 함</span><span id="size"></span></footer></section></main>
+<input hidden type="file" id="file" accept=".html,.htm,.txt"><input hidden type="file" id="image" accept="image/png,image/jpeg,image/webp">
+<script>
+const $=id=>document.getElementById(id), code=$('code'), frame=document.querySelector('iframe')
+const example=`<style>
+body {
+  margin: 0;
+  background: #102e34;
+  color: #eee8d7;
+  font: 16px/1.9 "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+}
+article { padding: 9%; }
+header {
+  text-align: center;
+  padding: 54px 0 44px;
+  background: radial-gradient(ellipse at top, #37615e, transparent 75%);
+}
+small { color: #d9be89; letter-spacing: 3px; }
+h1 { font: 38px Georgia, serif; margin: 22px 0 8px; }
+h2 { font-size: 18px; color: #ddc395; }
+section { border-top: 1px solid #547071; padding: 14px 0; }
+p { color: #ccdad7; }
+</style>
+
+<header>
+  <small>✦　 N° 01　 ✦</small>
+  <h1>달빛 우체국</h1>
+  <small>THE MIDNIGHT POST</small>
+</header>
+<article>
+  <section>
+    <h2>01　세계관</h2>
+    <p>자정이 되면 바닷길 끝에 작은 우체국이 나타난다. 이곳에서는 어제의 누군가에게 편지를 보낼 수 있다.</p>
+  </section>
+  <section>
+    <h2>02　캐릭터 소개</h2>
+    <b>윤 해진　·　야간 우편배달부</b>
+    <p>젖은 편지를 말리는 동안엔 꼭 휘파람을 분다. 당신의 이름을 들은 순간, 그 소리가 멎었다.</p>
+  </section>
+  <section>
+    <h2>03　제작자 코멘트</h2>
+    <p>편지의 첫 문장으로 대화를 시작해 보세요. 받는 사람은 아직 정하지 않아도 괜찮아요.</p>
+  </section>
+</article>`
+const story="<!doctype html>\n<html lang=\"ko\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<style>\nbody{margin:0;background:#0c1020;color:#f8f1e8;\n font:17px/1.95 Batang,serif;text-align:center;word-break:keep-all}\nheader{position:relative;isolation:isolate;padding:12% 5% 7%;\n background:radial-gradient(ellipse at 50% 32%,#536b98,#222846 42%,#0c1020 73%)}\nheader img{position:absolute;inset:0;width:100%;height:100%;\n object-fit:cover;z-index:-2}\nheader:before{content:\"\";position:absolute;inset:0;z-index:-1;\n background:linear-gradient(#0c102075,transparent 30%,#0c1020 98%)}\n.moon{margin:18% auto 25%;width:24%;aspect-ratio:1;\n border-radius:50%;box-shadow:inset -22px -9px 1px #fff2cc, 0 0 65px #ffe7bc35}\nheader:has(img) .moon{visibility:hidden}\nh1{font-size:clamp(34px,8vw,58px);line-height:1.3;letter-spacing:-2px;margin:16px 0}\nsmall{font:12px Arial;color:#ddc89c;letter-spacing:4px}\nspan{display:inline-block;padding:6px 14px;margin:4px;\n font:14px sans-serif;border:1px solid #676781;color:#d3cee3}\nsection{margin:0 10%;padding:14% 0;border-bottom:1px solid #35384a}\nh2{font-size:29px;margin:12px 0 32px}\np{color:#d0d2e0}\nimg{display:block;width:100%}\n</style>\n<header>\n  <!-- 표지 사진을 넣으려면 아래 빈 줄에 커서를 놓고 ＋ 이미지 클릭 -->\n\n  마지막 배가 떠난 밤,<br>바다 위로 편지가 도착했다.\n  <div class=\"moon\"></div>\n  <small>MIDNIGHT LETTERS</small>\n  <h1>달빛 우체국</h1>\n  <p>사라진 사람들에게 편지를 보내는 곳</p>\n  <span>판타지</span><span>시간 여행</span><span>재회</span>\n</header>\n<section>\n  <small>CHAPTER　01</small>\n  <h2>물이 빠지는 시간</h2>\n  <p>자정이 되자 등대의 불빛이 꺼졌다.<br>드러난 바닷길 끝에 작은 우체국이 있었다.</p>\n  <p>문 앞에는 십 년 전 당신이 잃어버린 우산이<br>아직도 젖은 채 놓여 있었다.</p>\n</section>\n<!-- 여기에 장면 이미지 추가 -->\n\n<section>\n  <small>PROFILE　01</small>\n  <h2>윤 해진</h2>\n  <p>야간 우편배달부　·　29세</p>\n  <p>“답장을 기다리는 사람이 있어요.”</p>\n  <p>젖은 편지를 말리는 동안엔 꼭 휘파람을 분다.<br>당신의 이름을 들은 순간, 그 소리가 멎었다.</p>\n</section>\n<section>\n  <small>CREATOR'S NOTE</small>\n  <p>첫 편지에 보내고 싶은 날짜를 적어 주세요.<br>그날의 이야기에서 대화가 시작됩니다.</p>\n  ✦\n</section>\n</html>"
+let w,h,timer,ready,revision=0
+const say=s=>$('state').textContent=s
+function fit(){
+ const z=$('zoom').value==='fit'?Math.min(1,($('stage').clientWidth-28)/w):+$('zoom').value
+ frame.style.transform='scale('+z+')'
+ $('box').style.cssText='width:'+w*z+'px;height:'+h*z+'px'
+ $('size').textContent='저장 크기　'+w*$('scale').value+' × '+h*$('scale').value+' px'
+}
+function render(){
+ clearTimeout(timer)
+ const rev=++revision
+ w=Math.min(1920,Math.max(240,Math.round(+$('width').value)))
+ $('width').value=w
+ const doc=new DOMParser().parseFromString(code.value,'text/html')
+ doc.querySelectorAll('meta,base,script,iframe,object,embed,link').forEach(n=>n.remove())
+ doc.querySelectorAll('img').forEach(i=>i.loading='eager')
+ frame.width=w;frame.height=1
+ ready=new Promise(resolve=>{
+ frame.onload=async()=>{
+ const d=frame.contentDocument
+ if(!d)return resolve()
+ await d.fonts.ready
+ if(rev===revision){
+ h=Math.max(1,d.documentElement.scrollHeight,d.body.scrollHeight)
+ frame.height=h;fit()
+ }
+ resolve()
+ }
+ frame.srcdoc='<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data: https:; font-src data:"><style>html{overflow:hidden}img{max-width:100%}</style>'+doc.head.innerHTML+doc.body.outerHTML
+ })
+}
+function change(){
+ $('count').textContent=code.value.length.toLocaleString()+'자'
+ clearTimeout(timer)
+ timer=setTimeout(render,180)
+ try{localStorage.setItem('studio-draft',code.value);say('이 브라우저에 자동 저장됨')}catch{say('자동 저장 불가 · HTML로 저장하세요')}
+}
+try{code.value=localStorage.getItem('studio-draft')??story}catch{code.value=example}
+code.oninput=change;change();render()
+new ResizeObserver(fit).observe($('stage'))
+$('zoom').onchange=$('scale').onchange=fit
+$('width').onchange=render
+function replace(v){if(!code.value||confirm('현재 코드를 교체할까요?')){code.value=v;change()}}
+$('story').onclick=()=>replace(story)
+$('sample').onclick=()=>replace(example)
+$('openFile').onclick=()=>$('file').click()
+$('file').onchange=async e=>{replace(await e.target.files[0].text());e.target.value=''}
+$('photo').onclick=()=>$('image').click()
+$('image').onchange=e=>{
+ const reader=new FileReader()
+ reader.onload=()=>{code.setRangeText('<img style="display:block;width:100%" src="'+reader.result+'" alt="">',code.selectionStart,code.selectionEnd,'end');change()}
+ reader.readAsDataURL(e.target.files[0]);e.target.value=''
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(code.value);say('복사 완료')}catch{code.select();say('Ctrl+C로 복사하세요')}}
+function download(blob,ext){
+ if(!blob)throw Error('용량 초과 · 배율을 낮춰 주세요')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(blob);a.download='studio-'+Date.now()+'.'+ext;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+$('save').onclick=()=>download(new Blob(['\uFEFF',code.value],{type:'text/html;charset=utf-8'}),'html')
+// Single-page PDF containing a full-resolution JPEG.
+function pdf(jpeg,x,y){
+ const k=Math.min(.75,14000/Math.max(w,h)),a=w*k,b=h*k
+ const stream='q '+a+' 0 0 '+b+' 0 0 cm /I Do Q'
+ const parts=['%PDF-1.4\n'],offsets=[]
+ const length=()=>parts.reduce((n,p)=>n+(p.size??p.length),0)
+ function obj(...body){offsets.push(length());parts.push(offsets.length+' 0 obj\n',...body,'\nendobj\n')}
+ obj('<< /Type /Catalog /Pages 2 0 R >>')
+ obj('<< /Type /Pages /Kids [3 0 R] /Count 1 >>')
+ obj(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${a} ${b}] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>`)
+ obj(`<< /Type /XObject /Subtype /Image /Width ${x} /Height ${y} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>\nstream\n`,jpeg,'\nendstream')
+ obj('<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream')
+ const start=length()
+ parts.push('xref\n0 6\n0000000000 65535 f \n',...offsets.map(i=>String(i).padStart(10,'0')+' 00000 n \n'),'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF')
+ return new Blob(parts,{type:'application/pdf'})
+}
+$('output').onclick=async()=>{
+ const btn=$('output'),ext=$('format').value.toLowerCase(),s=+$('scale').value
+ btn.disabled=true;say('저장 준비 중…')
+ try{
+ render();const rev=revision
+ await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('이미지 로딩 지연 · 주소를 확인하세요')),15000))])
+ const x=w*s,y=h*s
+ if(x*y>64000000||y>32000)throw Error('너무 큽니다. 저장 배율을 낮춰 주세요.')
+ const d=frame.contentDocument,root=d.documentElement.cloneNode(true)
+ root.querySelectorAll('meta').forEach(n=>n.remove())
+ for(const i of root.querySelectorAll('img')){
+ i.removeAttribute('srcset')
+ if(!i.src.startsWith('data:')){
+ try{
+ const res=await fetch(i.src,{referrerPolicy:'no-referrer'})
+ if(!res.ok)throw Error()
+ const blob=await res.blob()
+ i.src=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(blob)})
+ }catch{throw Error('외부 이미지 저장 제한 · ＋ 이미지로 넣어 주세요')}
+ }
+ }
+ if([...d.images].some(i=>!i.naturalWidth))throw Error('불러오지 못한 이미지가 있습니다')
+ root.style.width=w+'px';root.style.height=h+'px'
+ root.querySelector('body').style.minHeight=getComputedStyle(d.body).height
+ const xml=new XMLSerializer().serializeToString(root)
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${x}" height="${y}" viewBox="0 0 ${w} ${h}"><foreignObject width="100%" height="100%">${xml}</foreignObject></svg>`
+ const img=new Image()
+ img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
+ await img.decode()
+ const canvas=document.createElement('canvas');canvas.width=x;canvas.height=y
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle=getComputedStyle(d.body).backgroundColor
+ if(getComputedStyle(d.body).backgroundColor==='rgba(0, 0, 0)')ctx.fillStyle='white'
+ ctx.fillRect(0,0,x,y);ctx.drawImage(img,0,0)
+ const blob=await new Promise(ok=>canvas.toBlob(ok,ext==='png'?'image/png':'image/jpeg',.98))
+ if(rev!==revision)throw Error('편집 후 다시 저장해 주세요')
+ download(ext==='pdf'?pdf(blob,x,y):blob,ext);say(ext.toUpperCase()+' 파일 생성 완료')
+ }catch(err){say(err.message)}finally{btn.disabled=false}
+}
+</script></html>
