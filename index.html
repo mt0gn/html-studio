@@ -4,43 +4,47 @@
 <link rel="icon" href="./favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
 <link rel="icon" type="image/svg+xml" href="./HTML-Studio.svg" sizes="any">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#202a37;font:14px system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#f4f3f6;color:#2d2933;font:14px system-ui,sans-serif}
 header,nav,footer,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-header{padding:16px 3%;background:white;border-bottom:1px solid #dde2e7}
+header{padding:16px 3%;background:white;border-bottom:1px solid #e3e0e7}
 h1{font-size:19px;letter-spacing:-.6px;margin:0 auto 0 0}h1{display:flex;align-items:center;gap:6px}
-button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d7dde2;border-radius:8px;padding:8px 11px;cursor:pointer}button:hover,select:hover{background:#edf5f4}button.primary{background:#116d60;color:white;border:1px solid #116d60;font-weight:bold}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #dad6df;border-radius:8px;padding:8px 11px;cursor:pointer}button:hover,select:hover{background:#f0edf4}button.primary{background:#625570;color:white;border:1px solid #625570;font-weight:bold}
 main{display:grid;grid-template-columns:42fr 58fr;gap:16px;padding:20px 3%;height:calc(100dvh - 75px);min-height:550px}
-section{background:white;border:1px solid #dbe1e5;border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+section{background:white;border:1px solid #dfdce4;border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
 nav,footer{padding:12px 16px;min-height:58px}nav strong{margin-right:auto}nav button,nav select{font-size:13px;padding:6px 9px}
-textarea{flex:1;width:100%;border:none;resize:none;padding:20px;background:#17232f;color:#dbf0eb;outline-offset:-3px;font:14px/1.75 Consolas,monospace;tab-size:2}
-footer{font-size:12px;color:#516273;min-height:44px;justify-content:space-between}
-#stage{flex:1;overflow:auto;background:radial-gradient(#ced6dc 1px,transparent 1px) 0 0/16px 16px,#e9eef1;padding:24px 0}
-#box{margin:auto}iframe{border:0;display:block;background:white;transform-origin:0 0;box-shadow:0 6px 28px #18283720}
-#live{color:#116d60;font-size:12px}input{width:80px;padding:6px}
+textarea{flex:1;width:100%;border:none;resize:none;padding:20px;background:#25232b;color:#ebe8f0;outline-offset:-3px;font:14px/1.75 Consolas,monospace;tab-size:2}
+footer{font-size:12px;color:#605b69;min-height:44px;justify-content:space-between}
+#stage{flex:1;overflow:auto;background:radial-gradient(#d2cdd9 1px,transparent 1px) 0 0/16px 16px,#edebf0;padding:24px 0}
+#box{margin:auto}iframe{border:0;display:block;background:white;transform-origin:0 0;box-shadow:0 6px 28px #29233420}
+#live{color:#625570;font-size:12px}input{width:80px;padding:6px}
 
-#bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid #edf0f3}
+#bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid #efedf2}
 #bar>*{font-size:13px}
 #bar select,#bar button,#bar input{height:32px;padding:4px 7px}
 #bar input[type=color]{width:36px;padding:3px}
 #bar input[type=number]{width:61px}
 #bar button{min-width:32px}
-#bar button:hover{border-color:#116d60}
-#bar label{display:flex;align-items:center;gap:4px;color:#526173}
+#bar button:hover{border-color:#625570}
+#bar label{display:flex;align-items:center;gap:4px;color:#605b69}
 #bar svg{display:block;stroke:currentColor;stroke-width:1.7}
 #linkBar:not([hidden]),#choices:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#linkBar{padding:8px 14px;background:#eff8f5;font-size:13px;overflow-wrap:anywhere}
+#linkBar{padding:8px 14px;background:#f2eff6;font-size:13px;overflow-wrap:anywhere}
 #linkBar button{padding:5px 8px;font-size:12px}
 button:disabled{opacity:.48;cursor:default}
-#connect{color:#116d60;border-color:#81bcb1;font-weight:600}
-#recentBar:not([hidden]){display:flex;align-items:center;gap:8px;padding:7px 12px;background:#f6f8f9;border:0;border-top:1px solid #e6ebed;margin:0;min-width:0;font-size:12px;color:#506173}
+#connect{color:#625570;border-color:#b6acc3;font-weight:600}
+#recentBar:not([hidden]){display:flex;align-items:center;gap:8px;padding:7px 12px;background:#f8f7fa;border:0;border-top:1px solid #ebe8ef;margin:0;min-width:0;font-size:12px;color:#605b69}
 #recentList{display:flex;gap:6px;overflow-x:auto;min-width:0;flex:1;scrollbar-width:thin}
-.chip{display:flex;align-items:center;flex:none;background:white;border:1px solid #dbe3e6;border-radius:7px;overflow:hidden}
+.chip{display:flex;align-items:center;flex:none;background:white;border:1px solid #dedbe3;border-radius:7px;overflow:hidden}
 .chip button,#addRecent{padding:6px 8px;white-space:nowrap}
 .chip button{max-width:175px;overflow:hidden;text-overflow:ellipsis;border:0;border-radius:0}
-.chip button[aria-current]{background:#d9eee7;color:#105f52;opacity:1;font-weight:600;cursor:default}
-.chip button+button{padding-inline:6px;color:#697987}
+.chip button[aria-current]{background:#e8e3ef;color:#51435f;opacity:1;font-weight:600;cursor:default}
+.chip button+button{padding-inline:6px;color:#746e7d}
 #recentBar>span{white-space:nowrap}
 @media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
+textarea::placeholder{color:#aaa5b5}
+textarea::selection{background:#594c69;color:white}
+:focus-visible{outline-color:#907fa5}
+button.primary:hover{background:#51465e}
 </style>
 <header><h1><img src="./HTML-Studio.svg" width="40" height="40" alt=""> HTML Studio</h1>
 <button id="connect" title="기존 HTML 파일과 양방향 자동 저장">파일 연결</button><button id="createFile" title="현재 내용으로 새 파일 만들고 연결">새 파일 연결</button><button id="openFile">사본 열기</button><button id="save">HTML 저장</button>
@@ -86,7 +90,7 @@ let link=null,composing=false,dragging=false
 const statusLine=$('linkStatus')
 function status(message,warning=false){
  statusLine.textContent=link?link.handle.name+' · '+message:message
- statusLine.style.color=warning?'#a43c13':'#116d60'
+ statusLine.style.color=warning?'#a43c13':'#625570'
 }
 function lockFileControls(on){
  for(const id of ['openFile','blank','createFile'])$(id).disabled=on
@@ -535,11 +539,11 @@ function bindPreview(d,doc,omitted,rev){
  // Place editing handles outside the editable body and omit them from exports.
  const outline=d.createElement('div')
  outline.dataset.studioOverlay=''
- outline.style.cssText='position:fixed;display:none;pointer-events:none;box-shadow:inset 0 0 0 2px #00a88a;z-index:2147483647;box-sizing:border-box'
+ outline.style.cssText='position:fixed;display:none;pointer-events:none;box-shadow:inset 0 0 0 2px #917ca9;z-index:2147483647;box-sizing:border-box'
  for(const [side,cursor] of [['left','nesw'],['right','nwse']]){
    const knob=d.createElement('div')
    knob.dataset.side=side
-   knob.style.cssText='position:absolute;bottom:0;'+side+':0;width:16px;height:16px;box-sizing:border-box;border-radius:4px;border:2px solid white;background:#008a73;cursor:'+cursor+'-resize;pointer-events:auto;touch-action:none'
+   knob.style.cssText='position:absolute;bottom:0;'+side+':0;width:16px;height:16px;box-sizing:border-box;border-radius:4px;border:2px solid white;background:#6d5985;cursor:'+cursor+'-resize;pointer-events:auto;touch-action:none'
    outline.append(knob)
  }
  d.documentElement.append(outline)
