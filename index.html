@@ -40,6 +40,10 @@ button:disabled{opacity:.48;cursor:default}
 .chip button[aria-current]{background:#e8e3ef;color:#51435f;opacity:1;font-weight:600;cursor:default}
 .chip button+button{padding-inline:6px;color:#746e7d}
 #recentBar>span{white-space:nowrap}
+#folderBar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 12px;background:#f8f7fa;border:0;border-top:1px solid #ebe8ef;margin:0;min-width:0;font-size:12px;color:#605b69}
+#folderBar button,#folderBar select{padding:6px 8px;max-width:100%;min-width:0}
+#works{flex:1}
+#folderNote{overflow-wrap:anywhere}
 @media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
 textarea::placeholder{color:#aaa5b5}
 textarea::selection{background:#594c69;color:white}
@@ -52,6 +56,7 @@ button.primary:hover{background:#51465e}
 <select id="scale" aria-label="해상도"><option value="1">1배</option><option value="2" selected>2배</option><option value="3">3배</option><option value="4">4배</option></select>
 <button class="primary" id="output">↓ 내보내기</button></div></header>
 <main><section><nav><strong>HTML · CSS</strong><button id="blank">새 문서</button><button id="photo">＋ 이미지</button><button id="copy">복사</button></nav>
+<fieldset id="folderBar" aria-label="작품 폴더"><button id="folderConnect">작품 폴더 연결</button><select id="works" hidden aria-label="작품 목록"></select><button id="folderOff" hidden>폴더 해제</button><span id="folderNote" role="status"></span></fieldset>
 <fieldset id="recentBar" aria-label="최근 파일" hidden><span>최근 파일</span><div id="recentList"></div><button id="addRecent" hidden>＋ 다른 파일</button></fieldset>
 <div id="linkBar" hidden><span id="linkStatus" role="status"></span><button id="resume" hidden>다시 연결</button><button id="forget" hidden>기록 삭제</button><button id="retry" hidden>재시도</button><div hidden id="choices"><button id="useDisk">파일 내용 불러오기</button><button id="useEditor">편집 내용으로 덮어쓰기</button></div></div>
 <textarea id="code" aria-label="HTML 코드" placeholder="HTML을 입력하거나 미리보기에서 바로 작성하세요." spellcheck="false" autocapitalize="off"></textarea>
@@ -182,7 +187,7 @@ function resetWarnings(){
 }
 const fileKey=location.pathname.replace(/index\.html$/,'')
 let lastFile=null,unlinkedEdits=false
-async function fileMemory(action,handle){
+async function fileMemory(action,handle,key=fileKey){
  const db=await new Promise((resolve,reject)=>{
    const req=indexedDB.open('html-studio-file-links',1)
    req.onupgradeneeded=()=>req.result.createObjectStore('files')
@@ -193,12 +198,123 @@ async function fileMemory(action,handle){
    return await new Promise((resolve,reject)=>{
      const tx=db.transaction('files',action==='get'?'readonly':'readwrite')
      const store=tx.objectStore('files')
-     const req=action==='put'?store.put(handle,fileKey):store[action](fileKey)
+     const req=action==='put'?store.put(handle,key):store[action](key)
      tx.oncomplete=()=>resolve(req.result)
      tx.onabort=()=>reject(tx.error)
    })
  }finally{db.close()}
 }
+const folderKey=fileKey+'::works'
+let folder=null, known=null, scanning=false, controlsBusy=false, candidate='', paused=false
+const folderNote=message=>$('folderNote').textContent=message
+function folderUI(){
+ $('folderConnect').textContent=!folder?'작품 폴더 연결':paused?'권한 허용':folder.name
+ $('folderConnect').disabled=controlsBusy||!!folder&&!paused
+ $('folderOff').hidden=!folder
+ $('works').hidden=!folder||paused
+}
+async function saveFolder(){
+ try{await fileMemory('put',{handle:folder,names:known},folderKey)}
+ catch{folderNote('폴더 기록 저장 불가 · 이번 창에서만 연결됩니다.')}
+}
+function listWorks(names){
+ const select=$('works')
+ select.replaceChildren(new Option('작품 목록 ('+names.length+')',''))
+ for(const name of names)select.add(new Option(name,name))
+}
+async function scanWorks(){
+ if(!folder||scanning||paused||controlsBusy)return
+ scanning=true
+ const dir=folder
+ try{
+   const names=[]
+   for await(const [name,h] of dir.entries()){
+     if(h.kind==='file'&&/^[^.].*\.html?$/i.test(name))names.push(name)
+   }
+   names.sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
+   if(folder!==dir||controlsBusy)return
+   const signature=JSON.stringify(names)
+   if(known&&signature===JSON.stringify(known)){candidate='';return}
+   const added=known?names.filter(n=>!known.includes(n)):[]
+   if(added.length&&candidate!==signature){candidate=signature;return}
+   let next=null
+   for(const name of added){
+     const handle=await dir.getFileHandle(name)
+     const file=await handle.getFile()
+     if(!file.size)continue
+     if(!next||file.lastModified>=next.time)next={handle,time:file.lastModified}
+   }
+   if(folder!==dir||controlsBusy)return
+   if(added.length&&!next)return
+   known=names;candidate=''
+   listWorks(names)
+   folderNote('새 작품 자동 열기 켜짐')
+   await saveFolder()
+   if(!next||folder!==dir)return
+   const handle=next.handle
+   if(link&&await link.handle.isSameEntry(handle))return
+   if(folder!==dir)return
+   if(controlsBusy||composing||dragging||link?.error||link?.conflict||(!link&&code.value)){
+     folderNote('새 작품 '+handle.name+' · 목록에서 열 수 있습니다.')
+     return
+   }
+   if(await handle.queryPermission({mode:'readwrite'})!=='granted'){
+     folderNote('작품 목록에서 '+handle.name+'의 권한을 허용하세요.');return
+   }
+   if(folder!==dir||controlsBusy)return
+   const ok=await switchFile(handle,true)
+   folderNote(ok?'새 작품 자동 열림 · '+handle.name:'전환 보류 · 작품 목록에서 '+handle.name+' 선택')
+ }catch(err){
+   if(folder!==dir)return
+   if(err.name==='NotAllowedError'||err.name==='SecurityError'){paused=true;folderUI()}
+   folderNote(paused?'폴더 권한이 필요합니다.':'폴더 변경 확인 중 · 파일 위치를 확인하세요.')
+ }finally{scanning=false}
+}
+async function connectFolder(restore=false){
+ if(!window.showDirectoryPicker){
+   if(!restore)alert('PC용 Chrome 또는 Edge에서 공개 사이트를 직접 열어 주세요.')
+   return
+ }
+ busyControls(true)
+ try{
+   if(restore){
+     const record=await fileMemory('get',null,folderKey)
+     if(!record)return
+     folder=record.handle;known=record.names
+   }else if(!folder){
+     folder=await window.showDirectoryPicker({mode:'readwrite',id:'studio-works'})
+     known=null
+   }
+   paused=true
+   const access=await folder[restore?'queryPermission':'requestPermission']({mode:'readwrite'})
+   if(access!=='granted')return folderNote('작품 폴더의 수정 권한을 허용하세요.')
+   paused=false
+   listWorks(known||[])
+   folderNote('새 작품 자동 열기 켜짐')
+ }catch(err){if(err.name!=='AbortError')folderNote('폴더 연결 실패 · 권한과 위치를 확인하세요.')}
+ finally{busyControls(false);folderUI()}
+ await scanWorks()
+}
+$('folderConnect').onclick=()=>connectFolder()
+$('folderOff').onclick=async()=>{
+ busyControls(true)
+ folder=null;known=null;candidate='';paused=false;folderUI()
+ folderNote(link?'폴더 감지 해제 · 현재 파일 연결 유지':'')
+ try{await fileMemory('delete',null,folderKey)}catch{folderNote('폴더 연결 기록 삭제 실패')}
+ finally{busyControls(false)}
+}
+$('works').onchange=async e=>{
+ const name=e.target.value
+ e.target.value=''
+ if(!name||!folder)return
+ try{
+   const handle=await folder.getFileHandle(name)
+   if(await switchFile(handle))folderNote('새 작품 자동 열기 켜짐')
+ }catch{folderNote('파일을 찾을 수 없습니다.')}
+}
+setInterval(scanWorks,900)
+window.addEventListener('focus',scanWorks)
+
 let recent=[]
 async function loadRecent(){
  const stored=await fileMemory('get')
@@ -256,7 +372,8 @@ function drawRecent(){
    list.append(chip)
  }
 }
-async function switchFile(handle){
+async function switchFile(handle,auto=false){
+ if(auto&&(!link&&code.value||composing||dragging))return false
  const old=link,source=code.value
  if(old?.conflict||old?.error)return say('파일 전환 전에 저장 문제를 먼저 해결하세요.')
  if(!old&&source&&unlinkedEdits&&!confirm('현재 편집을 중단하고 선택한 파일을 열까요?'))return
@@ -280,6 +397,7 @@ async function switchFile(handle){
    attachFile(handle,disk,false,false)
    code.scrollTop=0;code.setSelectionRange(0,0);$('stage').scrollTop=0
    try{await remember(handle)}catch{say('전환됨 · 최근 파일 기록 저장 실패')}
+   return true
  }catch(err){
    if(err.name!=='AbortError')say(err.name==='NotFoundError'?'파일을 찾을 수 없습니다. 다시 선택하세요.':err.name==='TypeError'?'UTF-8 HTML 파일을 선택하세요.':err.message)
  }finally{busyControls(false)}
@@ -298,6 +416,9 @@ function hideLast(){
  lastFile=null
 }
 function busyControls(busy){
+ controlsBusy=busy
+ $('folderBar').disabled=busy
+ folderUI()
  $('recentBar').disabled=busy
  $('connect').disabled=$('resume').disabled=$('forget').disabled=busy
  $('createFile').disabled=$('blank').disabled=$('openFile').disabled=busy||!!link
@@ -655,7 +776,7 @@ try{
 }catch{}
 code.oninput=change;change();render()
 unlinkedEdits=false
-if(window.showOpenFilePicker)restoreLast()
+if(window.showOpenFilePicker)restoreLast().then(()=>connectFolder(true))
 new ResizeObserver(fit).observe($('stage'))
 $('zoom').onchange=$('scale').onchange=fit
 $('width').onchange=render
