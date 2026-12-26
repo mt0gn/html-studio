@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HTML Studio · 소개 카드 편집기</title>
+<link rel="icon" href="./favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
+<link rel="icon" type="image/svg+xml" href="./HTML-Studio.svg" sizes="any">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#202a37;font:14px system-ui,sans-serif}
 header,nav,footer,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 header{padding:16px 3%;background:white;border-bottom:1px solid #dde2e7}
-h1{font-size:19px;letter-spacing:-.6px;margin:0 auto 0 0}h1 b{background:#116d60;color:white;padding:6px;border-radius:9px;margin-right:6px}
+h1{font-size:19px;letter-spacing:-.6px;margin:0 auto 0 0}h1{display:flex;align-items:center;gap:6px}
 button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d7dde2;border-radius:8px;padding:8px 11px;cursor:pointer}button:hover,select:hover{background:#edf5f4}button.primary{background:#116d60;color:white;border:1px solid #116d60;font-weight:bold}
 main{display:grid;grid-template-columns:42fr 58fr;gap:16px;padding:20px 3%;height:calc(100dvh - 75px);min-height:550px}
 section{background:white;border:1px solid #dbe1e5;border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
@@ -40,7 +42,7 @@ button:disabled{opacity:.48;cursor:default}
 #recentBar>span{white-space:nowrap}
 @media(max-width:800px){main{grid-template-columns:100%;height:auto}section{height:65dvh}header{gap:14px}h1{width:100%}nav{padding:10px}#live{display:none}}
 </style>
-<header><h1><b>&lt;/&gt;</b> HTML Studio</h1>
+<header><h1><img src="./HTML-Studio.svg" width="40" height="40" alt=""> HTML Studio</h1>
 <button id="connect" title="기존 HTML 파일과 양방향 자동 저장">파일 연결</button><button id="createFile" title="현재 내용으로 새 파일 만들고 연결">새 파일 연결</button><button id="openFile">사본 열기</button><button id="save">HTML 저장</button>
 <div class="tools"><select id="format" aria-label="파일 형식"><option>PNG</option><option>JPG</option><option>PDF</option></select>
 <select id="scale" aria-label="해상도"><option value="1">1배</option><option value="2" selected>2배</option><option value="3">3배</option><option value="4">4배</option></select>
